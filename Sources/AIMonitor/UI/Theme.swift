@@ -53,6 +53,7 @@ enum Theme {
         if provider.contains("Claude") { return Color(red: 0.90, green: 0.48, blue: 0.30) }
         if provider.contains("Codex") { return Color(red: 0.36, green: 0.44, blue: 0.62) }
         if provider.contains("DeepSeek") { return Color(red: 0.25, green: 0.55, blue: 0.92) }
+        if provider.contains("Muse") { return Color(red: 0.66, green: 0.36, blue: 0.88) }
         return accent
     }
 }

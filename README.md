@@ -1,6 +1,6 @@
 # AI 任务监控（AI Monitor）
 
-macOS 原生小工具：**菜单栏常驻 + 一个只列 AI 的小浮窗 + 一个看完整任务的主界面**。实时查看本机不同 AI 编码助手（Claude Code、Codex、DeepSeek Harness 等）在跑什么、谁卡在确认、谁失败、谁已经完成。
+macOS 原生小工具：**菜单栏常驻 + 一个只列 AI 的小浮窗 + 一个看完整任务的主界面**。实时查看本机不同 AI 助手（Claude Code、Codex、DeepSeek Harness、Muse 等）在跑什么、谁卡在确认、谁失败、谁已经完成。
 
 界面完全本地化，不联网、不上传任何数据，只读取各 AI 工具自己写在磁盘上的会话记录。
 
@@ -35,7 +35,7 @@ macOS 原生小工具：**菜单栏常驻 + 一个只列 AI 的小浮窗 + 一�
 
 ## 功能一览
 
-- **监控本机已有的 AI**：自动扫描 Claude Code、Codex、DeepSeek Harness，以及 Gemini CLI / Aider / Ollama / Cursor Agent 等命令行工具
+- **监控本机已有的 AI**：自动扫描 Claude Code、Codex、DeepSeek Harness、Muse，以及 Gemini CLI / Aider / Ollama / Cursor Agent 等命令行工具
 - **任务标题跟随最新输入**：主界面和浮窗气泡都显示你最近一次发送的内容
 - **Token 使用量**：主界面任务行和浮窗悬停任务列表显示会话累计 Token（不含缓存读取）；主界面顶部和浮窗标题栏显示全部 AI 的**历史累计 Token**。历史用量本地持久化；首次启动以当前任务累计值为基线，之后只累加新增量
 - **推进语自动跳过**：如果最近只发「继续」「好的」「ok」这类没有实际内容的话，标题自动回退到上一条有内容的提问
@@ -54,6 +54,7 @@ macOS 原生小工具：**菜单栏常驻 + 一个只列 AI 的小浮窗 + 一�
 | **Claude Code**（含 VS Code 扩展 / CLI） | `~/.claude/sessions/*.json` + `~/.claude/projects/**/*.jsonl` | 运行中 / 需要操作 / 已完成 / 失败 |
 | **Codex**（Codex CLI / Codex Desktop） | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` | 运行中 / 需要操作 / 已完成 / 失败 |
 | **DeepSeek Harness**（dsh） | `~/.dsh/storages/session_projcache/sessions/session-*.json` | 运行中 / 需要操作 / 已完成 / 失败 |
+| **Muse**（Meta 的个人 AI） | `~/Library/Caches/ConversationCache/hatch-*.json` | 运行中 / 已完成（长时间无进展显示需关注） |
 | **其他 AI CLI** | 进程列表（`gemini`、`aider`、`ollama run`、`cursor-agent`、`opencode`、`qwen`、`goose`、`crush`、`amp`、`llm`、`sgpt`） | 运行中（进程级） |
 | **桌面应用**（ChatGPT / Claude / Cursor / Windsurf / Ollama） | `/Applications` 安装检测 | 仅提示已安装，不支持任务级状态 |
 
@@ -86,6 +87,16 @@ DeepSeek Harness（dsh）：
 - `llmRetry` / `goal.failure` 有内容 → **失败**
 
 > dsh 的原始会话是 `session.v4.jsonl.zstd` 压缩文件；这里不解压它，而是读 dsh 自己维护的投影缓存（未压缩 JSON），更轻、也不会和 dsh 抢文件锁。
+
+Muse：
+
+- 读取 `~/Library/Caches/ConversationCache/hatch-*.json` 本地对话缓存
+- 最新消息仍在流式输出（`isStreaming`）或存在 `activeToolCalls` → **运行中**
+- 你刚发出消息、assistant 还没开始回复的短暂窗口 → **运行中**
+- 超过 3 分钟没有新进展 → **需要操作**（长时间无响应）
+- 最新一轮回复已结束 → **已完成**
+- 一轮对话的开始时间取 `rootMessageExecutionId` 分组后最早的提问时间；执行时间 = 本轮结束时间 − 开始时间
+- Muse 的本地缓存不包含 Token 用量，所以 Muse 任务 Token 显示 `—`，也不计入历史 Token 总量
 
 > 「需要操作」是基于会话写入间隔的推断。Claude Code 目前没有把权限弹窗写成独立事件，所以无法做到 100% 精确；这也是多数本地监控工具的通用做法。
 
@@ -144,7 +155,7 @@ dist/AI Monitor.app
 
 1. 双击打开 `AI Monitor.app`，菜单栏出现 ✨ 图标，同时弹出初始化窗口
 2. 应用自动扫描本机可监控的 AI（约 1 秒）
-3. 勾选你想监控的 AI；默认勾选有数据的 Claude Code / Codex / DeepSeek Harness
+3. 勾选你想监控的 AI；默认勾选有数据的 Claude Code / Codex / DeepSeek Harness / Muse
 4. 点「开始监控」
 5. 系统询问通知权限：允许后任务完成会有系统横幅；拒绝也不影响使用
 6. 屏幕右上角出现小浮窗
@@ -205,7 +216,7 @@ dist/AI Monitor.app
 
 - 勾选 / 取消勾选 AI，点「完成」后立即生效
 - 取消勾选只是不再监控，不会删除任何会话数据
-- 新装了 Claude Code / Codex / DeepSeek Harness 后，重新打开设置即可看到
+- 新装了 Claude Code / Codex / DeepSeek Harness / Muse 后，重新打开设置即可看到
 
 ### 7. 退出应用
 
@@ -266,6 +277,7 @@ Sources/AIMonitor/
     ClaudeAdapter.swift       Claude Code 会话解析
     CodexAdapter.swift        Codex rollout 增量解析
     DSHAdapter.swift          DeepSeek Harness 会话缓存解析
+    MuseAdapter.swift         Muse 对话缓存解析
     CLIAdapter.swift          其他 AI CLI 进程
   PanelController.swift       小型 AI 浮窗
   MainWindowController.swift  主界面窗口
@@ -296,6 +308,7 @@ docs/                         界面预览图
 
 - 只监控**会话记录落盘**的 AI。纯网页版 / 没有本地记录的工具无法读取任务状态。
 - DeepSeek Harness 读的是投影缓存；如果 dsh 刚启动还没写缓存，最多滞后一两秒。
+- Muse 读取的是 Muse 自己写的本地缓存，刷新节奏受 Muse 写入影响；其缓存没有 Token 数据，因此 Muse 不显示 Token 用量。
 - Codex 的 `.jsonl.zst` 历史归档不做解析，只读最近的 `.jsonl`。
 - 桌面聊天应用（ChatGPT、Claude 客户端）没有对外暴露任务接口，只能检测是否安装。
 - 状态阈值（3 分钟 / 5 分钟）是按常见使用节奏设定的，可以在适配器里调整。

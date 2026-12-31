@@ -32,6 +32,7 @@ enum AIProviderCatalog {
         case "claude": return "Claude Code"
         case "codex": return "Codex"
         case "dsh": return "DeepSeek Harness"
+        case "muse": return "Muse"
         default:
             if id.hasPrefix("cli:") {
                 let match = String(id.dropFirst(4))
@@ -44,13 +45,14 @@ enum AIProviderCatalog {
         }
     }
 
-    /// 浮窗里的固定顺序：Claude Code、Codex，然后其他 CLI
+    /// 浮窗里的固定顺序：Claude Code、Codex、DeepSeek Harness、Muse，然后其他 CLI
     static func sortIndex(for id: String) -> Int {
         if id == "claude" { return 0 }
         if id == "codex" { return 1 }
         if id == "dsh" { return 2 }
-        if id.hasPrefix("cli:") { return 3 }
-        return 4
+        if id == "muse" { return 3 }
+        if id.hasPrefix("cli:") { return 4 }
+        return 5
     }
 
     /// 扫描本机已安装 / 正在运行的 AI 工具
@@ -100,7 +102,22 @@ enum AIProviderCatalog {
             supported: dshAvailable
         ))
 
-        // 4. 其他 AI CLI
+        // 4. Muse（Meta 的个人 AI）
+        let museCache = URL(fileURLWithPath: NSHomeDirectory())
+            .appendingPathComponent("Library/Caches/ConversationCache/hatch-main.json")
+        let museAvailable = FileManager.default.fileExists(atPath: museCache.path)
+        result.append(DetectedAI(
+            id: "muse",
+            name: "Muse",
+            detail: museAvailable
+                ? "读取 Muse 本地对话缓存，可识别运行 / 完成"
+                : "未检测到 Muse 对话缓存（需先在 Muse 中对话）",
+            category: .agent,
+            available: museAvailable,
+            supported: museAvailable
+        ))
+
+        // 5. 其他 AI CLI
         let runningMatches = Set(
             ProcessProbe.aiCLIProcesses(excluding: []).compactMap { ProcessProbe.match(for: $0)?.match }
         )

@@ -11,6 +11,7 @@ final class AppConfig: ObservableObject {
         static let onboarded = "hasOnboarded"
         static let muted = "notificationsMuted"
         static let dshMigrated = "dshAutoEnabledV1"
+        static let museMigrated = "museAutoEnabledV1"
     }
 
     private let defaults = UserDefaults.standard
@@ -19,8 +20,8 @@ final class AppConfig: ObservableObject {
     @Published private(set) var hasOnboarded: Bool
     @Published var notificationsMuted: Bool
 
-    /// 首次运行默认勾选两个支持任务级监控的 AI
-    static let defaultProviders: Set<String> = ["claude", "codex", "dsh"]
+    /// 首次运行默认勾选支持任务级监控的 AI
+    static let defaultProviders: Set<String> = ["claude", "codex", "dsh", "muse"]
 
     private init() {
         if let stored = defaults.array(forKey: Key.enabled) as? [String] {
@@ -40,6 +41,17 @@ final class AppConfig: ObservableObject {
                 saveEnabled()
             }
             defaults.set(true, forKey: Key.dshMigrated)
+        }
+
+        // 新增 Muse 支持时，对已安装并已有 Muse 对话记录的用户自动纳入监控（只做一次）
+        if !defaults.bool(forKey: Key.museMigrated) {
+            let museCache = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Caches/ConversationCache/hatch-main.json")
+            if FileManager.default.fileExists(atPath: museCache.path) {
+                enabledProviders.insert("muse")
+                saveEnabled()
+            }
+            defaults.set(true, forKey: Key.museMigrated)
         }
     }
 

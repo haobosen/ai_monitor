@@ -7,10 +7,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private let store: TaskStore
     var onVisibilityChange: ((Bool) -> Void)?
 
-    init(store: TaskStore,
-         provider: String? = nil,
-         onRefresh: @escaping () -> Void,
-         onSettings: @escaping () -> Void) {
+    init(store: TaskStore, onRefresh: @escaping () -> Void, onSettings: @escaping () -> Void) {
         self.store = store
 
         let window = NSWindow(
@@ -19,7 +16,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = provider.map { "AI 任务监控 · \($0)" } ?? "AI 任务监控"
+        window.title = "AI 任务监控"
         window.minSize = NSSize(width: 560, height: 440)
         window.isReleasedWhenClosed = false
         // 固定浅色外观：和白色浮窗一致，避免深色模式下又变灰
@@ -29,12 +26,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         window.titlebarSeparatorStyle = .none
         window.center()
         window.contentView = NSHostingView(
-            rootView: MainView(
-                store: store,
-                provider: provider,
-                onRefresh: onRefresh,
-                onSettings: onSettings
-            )
+            rootView: MainView(store: store, onRefresh: onRefresh, onSettings: onSettings)
         )
 
         super.init(window: window)

@@ -278,18 +278,16 @@ struct CompletionBanner: View {
 
 struct EmptyStateView: View {
     let onOpenSettings: () -> Void
-    var provider: String? = nil
 
     var body: some View {
         VStack(spacing: 9) {
             Image(systemName: "sparkles")
                 .font(.system(size: 26, weight: .light))
                 .foregroundStyle(Theme.accent.opacity(0.55))
-            Text(provider.map { "\($0) 暂时没有任务" } ?? "暂时没有发现 AI 任务")
+            Text("暂时没有发现 AI 任务")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Theme.ink.opacity(0.75))
-            Text(provider.map { "在 \($0) 里开始一个任务，或回到全部任务查看其他 AI。" }
-                ?? "在 Claude Code / Codex / DeepSeek Harness / Muse 里开始一个任务，或到设置里勾选更多 AI。")
+            Text("在 Claude Code / Codex / DeepSeek Harness 里开始一个任务，或到设置里勾选更多 AI。")
                 .font(.system(size: 10.5))
                 .foregroundStyle(Theme.inkSecondary)
                 .multilineTextAlignment(.center)

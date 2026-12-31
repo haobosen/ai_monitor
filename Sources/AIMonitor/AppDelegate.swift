@@ -10,8 +10,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var panelController: PanelController!
     private var mainWindowController: MainWindowController!
-    /// 每个 AI 单独的任务窗口，点击浮窗对应行时打开
-    private var providerWindowControllers: [String: MainWindowController] = [:]
     private var menuBarController: MenuBarController!
     private var setupWindowController: SetupWindowController?
 
@@ -36,14 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         panelController = PanelController(
             store: store,
-            onOpenMain: { [weak self] provider in
-                guard let self else { return }
-                if let provider {
-                    self.openProviderWindow(provider)
-                } else {
-                    self.openMain()
-                }
-            }
+            onOpenMain: { [weak self] _ in self?.openMain() }
         )
         panelController.onVisibilityChange = { [weak self] visible in
             guard let self else { return }
@@ -67,11 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             isMuted: { [weak self] in self?.config.notificationsMuted ?? false },
             quit: { NSApp.terminate(nil) },
-            selectTask: { [weak self] taskID in
-                guard let self,
-                      let task = self.store.tasks.first(where: { $0.id == taskID }) else { return }
-                self.openProviderWindow(task.provider)
-            }
+            selectTask: { [weak self] _ in self?.openMain() }
         ))
 
         notifier.isMuted = config.notificationsMuted
@@ -104,14 +91,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 shownCompletion = true
                 self.store.showCompletion(task)
                 self.store.highlight(provider: task.provider)
-                if !self.isSnapshotMode, !self.hasVisibleTaskWindow {
+                if !self.isSnapshotMode, !self.mainWindowController.isVisible {
                     self.toastController.show(task: task, muted: self.config.notificationsMuted) { [weak self] in
-                        self?.openProviderWindow(task.provider)
+                        self?.openMain()
                     }
                 }
             }
             if shownCompletion {
-                if self.panelController.isVisible || self.hasVisibleTaskWindow {
+                if self.panelController.isVisible || self.mainWindowController.isVisible {
                     self.store.clearUnread()
                 }
                 self.menuBarController.refreshIcon()
@@ -131,10 +118,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 调试：启动后直接打开主界面
         if CommandLine.arguments.contains("--main") {
             openMain()
-        }
-        if let index = CommandLine.arguments.firstIndex(of: "--provider-window"),
-           CommandLine.arguments.count > index + 1 {
-            openProviderWindow(CommandLine.arguments[index + 1])
         }
 
         // 调试：展示完成提示条
@@ -219,7 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         report.append("toast-demo:\(toastOK)")
 
         let mainOK = SnapshotRenderer.capture(
-            MainView(store: demoStore, provider: nil, onRefresh: {}, onSettings: {}),
+            MainView(store: demoStore, onRefresh: {}, onSettings: {}),
             size: NSSize(width: 720, height: 600),
             to: directory.appendingPathComponent("main-demo.png")
         )
@@ -279,38 +262,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mainWindowController.show()
         store.clearUnread()
         menuBarController?.refreshIcon()
-    }
-
-    private var hasVisibleTaskWindow: Bool {
-        mainWindowController.isVisible
-            || providerWindowControllers.values.contains { $0.isVisible }
-    }
-
-    private func openProviderWindow(_ provider: String) {
-        let controller = providerWindowController(for: provider)
-        controller.show()
-        store.clearUnread()
-        menuBarController?.refreshIcon()
-    }
-
-    private func providerWindowController(for provider: String) -> MainWindowController {
-        if let existing = providerWindowControllers[provider] {
-            return existing
-        }
-        let controller = MainWindowController(
-            store: store,
-            provider: provider,
-            onRefresh: { [weak self] in self?.engine.refresh() },
-            onSettings: { [weak self] in self?.presentSetup(mode: .settings) }
-        )
-        controller.onVisibilityChange = { [weak self] visible in
-            guard let self, visible else { return }
-            self.store.clearUnread()
-            self.menuBarController?.refreshIcon()
-            Log.write("\(provider) 任务窗口可见性: \(visible)")
-        }
-        providerWindowControllers[provider] = controller
-        return controller
     }
 
     private func presentSetup(mode: SetupStore.Mode) {

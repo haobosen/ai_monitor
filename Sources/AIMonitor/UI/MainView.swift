@@ -5,13 +5,35 @@ import AppKit
 struct MainView: View {
     @ObservedObject var store: TaskStore
     @ObservedObject private var ledger = TokenLedger.shared
+    /// nil = 全部任务；传入 AI 名称 = 只显示该 AI 的任务
+    let provider: String?
     let onRefresh: () -> Void
     let onSettings: () -> Void
 
+    private var scopedTasks: [AITask] {
+        guard let provider else { return store.tasks }
+        return store.tasks.filter { $0.provider == provider }
+    }
+
+    private var scopedCounts: TaskCounts {
+        TaskCounts(tasks: scopedTasks)
+    }
+
+    private var scopedGroups: [TaskGroup] {
+        guard let provider else { return store.groups }
+        let tasks = scopedTasks
+        guard !tasks.isEmpty else { return [] }
+        return [TaskGroup(provider: provider, tasks: tasks)]
+    }
+
+    private var pageTitle: String {
+        provider ?? "全部任务"
+    }
+
     private var subtitle: String {
-        let active = store.counts.running + store.counts.waiting
+        let active = scopedCounts.running + scopedCounts.waiting
         let time = DateFormatter.localizedString(from: store.lastUpdated, dateStyle: .none, timeStyle: .short)
-        return "\(active) 个进行中 · \(store.counts.total) 个任务 · \(time) 更新"
+        return "\(active) 个进行中 · \(scopedCounts.total) 个任务 · \(time) 更新"
     }
 
     var body: some View {
@@ -21,14 +43,15 @@ struct MainView: View {
                 .fill(Theme.accent.opacity(0.10))
                 .frame(height: 1)
 
-            if let banner = store.banner {
+            if let banner = store.banner,
+               provider == nil || banner.provider == provider {
                 CompletionBanner(task: banner, onClose: { store.dismissBanner() })
                     .padding(.horizontal, 20)
                     .padding(.top, 10)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
 
-            SummaryBar(counts: store.counts, historyTokens: ledger.historyTokens)
+            SummaryBar(counts: scopedCounts, historyTokens: ledger.historyTokens)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
                 .background(
@@ -68,7 +91,7 @@ struct MainView: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("全部任务")
+                Text(pageTitle)
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Theme.ink)
                 Text(subtitle)
@@ -109,12 +132,12 @@ struct MainView: View {
     private var content: some View {
         ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 6) {
-                if store.tasks.isEmpty {
-                    EmptyStateView(onOpenSettings: onSettings)
+                if scopedTasks.isEmpty {
+                    EmptyStateView(onOpenSettings: onSettings, provider: provider)
                         .frame(maxWidth: .infinity)
                         .padding(.top, 50)
                 } else {
-                    ForEach(store.groups) { group in
+                    ForEach(scopedGroups) { group in
                         GroupHeader(provider: group.provider, count: group.tasks.count)
                         ForEach(group.tasks) { task in
                             TaskRow(task: task, now: store.lastUpdated)

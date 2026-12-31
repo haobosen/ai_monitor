@@ -15,7 +15,7 @@ macOS 原生小工具：**菜单栏常驻 + 一个只列 AI 的小浮窗 + 一�
 - **只列 AI，不显示具体任务**：每个 AI 一行，右侧是状态摘要（运行 / 待操作 / 失败 / 已完成 / 空闲）
 - 尺寸很小（约 200pt 宽），AI 越多高度才会略微增加，不会占屏幕
 - 拖动任意一行或顶部标题即可移动，位置会记住
-- **点击任意一行打开该 AI 自己的应用窗口**（不是 AI Monitor 的界面）：Claude Code → VS Code、Codex → Codex 应用、DeepSeek Harness → DeepSeek Harness、Muse → Muse；找不到对应应用时回退到终端
+- **单击任意一行打开该 AI 自己的应用窗口**（不是 AI Monitor 的界面）：Claude Code → VS Code、Codex → Codex 应用、DeepSeek Harness → DeepSeek Harness、Muse → Muse；找不到对应应用时回退到终端
 - 点右上角箭头按钮打开 AI Monitor 的全部任务主界面；点右上角 × 只是收起浮窗
 - 有任务完成时，对应 AI 的那一行会短暂变绿，不弹大横幅
 - 完成时会在**浮窗正上方**出现一个轻量的完成提示条（可点击打开主界面），即使系统通知被关闭也不会漏掉；浮窗收起后提示条停在原位置

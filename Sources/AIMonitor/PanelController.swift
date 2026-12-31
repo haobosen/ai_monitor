@@ -14,6 +14,8 @@ final class FloatingPanel: NSPanel {
     override func sendEvent(_ event: NSEvent) {
         switch event.type {
         case .leftMouseDown:
+            // 点击浮窗的第一次按下就让它成为 key window，不能吞掉一次点击
+            if !isKeyWindow { makeKey() }
             dragOrigin = frame.origin
             dragStartMouse = NSEvent.mouseLocation
             isWindowDragging = false
@@ -58,7 +60,13 @@ final class FloatingPanel: NSPanel {
     }
 }
 
-/// 小型浮窗：只列出 AI，点击打开主界面
+/// 浮窗不是 key window 时，第一次点击也要直接交给 SwiftUI，
+/// 否则要先点一下「激活」浮窗、第二下才会触发点击动作。
+final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+/// 小型浮窗：只列出 AI，点击行打开对应的 AI 应用
 final class PanelController {
 
     private let panel: FloatingPanel
@@ -124,7 +132,7 @@ final class PanelController {
             self.showHoverPreview(for: provider)
         }
 
-        let hosting = NSHostingView(rootView: CompactView(store: store, actions: actions))
+        let hosting = FirstMouseHostingView(rootView: CompactView(store: store, actions: actions))
         hosting.frame = NSRect(origin: .zero, size: size)
         panel.contentView = hosting
 

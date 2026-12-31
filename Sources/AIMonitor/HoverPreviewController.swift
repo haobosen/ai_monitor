@@ -5,7 +5,7 @@ import SwiftUI
 final class HoverPreviewController {
 
     private var panel: NSPanel?
-    private var hosting: NSHostingView<TaskHoverPreview>?
+    private var hosting: FirstMouseHostingView<TaskHoverPreview>?
     private var currentProvider: String?
     private var currentTasks: [AITask] = []
     private var currentSignature = ""
@@ -121,7 +121,7 @@ final class HoverPreviewController {
                 self?.hide()
             }
         )
-        let hosting = NSHostingView(rootView: view)
+        let hosting = FirstMouseHostingView(rootView: view)
         let width = bubbleWidth + shadowPadding * 2
         hosting.frame = NSRect(x: 0, y: 0, width: width, height: 200)
         hosting.layoutSubtreeIfNeeded()

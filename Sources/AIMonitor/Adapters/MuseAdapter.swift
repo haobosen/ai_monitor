@@ -7,11 +7,31 @@ import Foundation
 ///   包含 `isStreaming`、`activeToolCalls`、时间戳（Apple 参考日期秒）。
 /// - `~/Library/Caches/com.meta.endo/HatchEmbedDurableCache/chat-*-transcript.json`：
 ///   同一段对话的持久缓存，带 `rootMessageExecutionId`，可用于把一轮对话的消息归组。
+/// - `~/Library/Preferences/com.meta.endo.plist`：
+///   `endo_previous_run_context.agent_activity` + `endo_previous_run_main_alive_at`
+///   是 Muse 自己写出的实时执行状态（对话内容不一定落盘，但执行状态会）。
 enum MuseAdapter {
 
     /// Unix → Apple 参考日期（2001-01-01）的秒数差
     private static let appleEpochOffset: TimeInterval = 978_307_200
     private static let idleThreshold: TimeInterval = 180
+    /// Muse 的 alive_at 每 60 秒写一次，超过这个时间没更新就认为状态已失效
+    private static let liveStateMaxAge: TimeInterval = 150
+
+    private static let activeActivityStates: Set<String> = [
+        "working", "making_something", "waiting_for_subagents", "thinking",
+    ]
+    private static let failedActivityStates: Set<String> = ["error", "failed"]
+
+    private struct LiveActivity {
+        let state: String
+        let heartbeat: Date?
+        let modified: Date?
+    }
+
+    private static let activityLock = NSLock()
+    /// 从检测到 Muse 开始执行的时间；用于执行时长，避免沿用缓存里旧对话的开始时间
+    private static var liveStartedAt: Date?
 
     private struct Message {
         let id: String
@@ -36,21 +56,136 @@ enum MuseAdapter {
             .appendingPathComponent("Library/Caches/ConversationCache")
     }
 
-    static func scan(cacheDirectory: URL = defaultCacheDirectory, now: Date = Date()) -> [AITask] {
+    static var defaultActivityURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Preferences/com.meta.endo.plist")
+    }
+
+    static func scan(cacheDirectory: URL = defaultCacheDirectory,
+                     activityURL: URL = defaultActivityURL,
+                     now: Date = Date()) -> [AITask] {
         let manager = FileManager.default
-        guard let files = try? manager.contentsOfDirectory(
+        let files = (try? manager.contentsOfDirectory(
             at: cacheDirectory,
             includingPropertiesForKeys: [.contentModificationDateKey],
             options: [.skipsHiddenFiles]
-        ) else { return [] }
+        )) ?? []
 
-        return files
+        var tasks = files
             .filter { url in
                 let name = url.lastPathComponent
                 return name.hasPrefix("hatch-") && url.pathExtension.lowercased() == "json"
             }
             .compactMap { parse(url: $0, now: now) }
-            .sorted { $0.updatedAt > $1.updatedAt }
+
+        let live = readLiveActivity(from: activityURL)
+        let liveState = observe(live, now: now)
+
+        // 缓存可能还是上一段对话（Muse 新的执行内容并不一定马上写回 hatch-main.json）。
+        // 此时用 Muse 自己的 agent_activity 补一个当前运行中的任务，避免浮窗显示“已完成”。
+        if liveState.isRunning, let startedAt = liveState.startedAt {
+            let hasFreshCachedActive = tasks.contains { task in
+                task.status.isActive && now.timeIntervalSince(task.updatedAt) < idleThreshold
+            }
+            if !hasFreshCachedActive {
+                tasks.append(AITask(
+                    id: "muse:live",
+                    provider: "Muse",
+                    title: "Muse 正在执行任务",
+                    project: "主对话",
+                    status: .running,
+                    detail: liveDetail(for: live?.state),
+                    updatedAt: now,
+                    startedAt: startedAt,
+                    tokens: nil,
+                    pid: nil,
+                    sourcePath: activityURL.path,
+                    isHistorical: false
+                ))
+            }
+        } else if liveState.failed {
+            tasks.append(AITask(
+                id: "muse:live",
+                provider: "Muse",
+                title: "Muse 执行失败",
+                project: "主对话",
+                status: .failed,
+                detail: "Muse · 执行失败",
+                updatedAt: now,
+                startedAt: liveState.startedAt,
+                tokens: nil,
+                pid: nil,
+                sourcePath: activityURL.path,
+                isHistorical: false
+            ))
+        }
+
+        return tasks.sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    private static func liveDetail(for state: String?) -> String {
+        switch state?.lowercased() {
+        case "making_something": return "Muse · 正在生成内容"
+        case "waiting_for_subagents": return "Muse · 等待子任务完成"
+        default: return "Muse · 正在执行任务"
+        }
+    }
+
+    // MARK: - Muse 实时执行状态
+
+    private static func readLiveActivity(from url: URL) -> LiveActivity? {
+        guard let data = try? Data(contentsOf: url),
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil),
+              let root = plist as? [String: Any],
+              let state = root["endo_previous_run_context.agent_activity"] as? String else {
+            return nil
+        }
+        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
+            .contentModificationDate
+        let heartbeat: Date? = (root["endo_previous_run_main_alive_at"] as? NSNumber).map {
+            Date(timeIntervalSince1970: $0.doubleValue)
+        }
+        return LiveActivity(state: state, heartbeat: heartbeat, modified: modified)
+    }
+
+    private struct ObservedLiveState {
+        let isRunning: Bool
+        let failed: Bool
+        let startedAt: Date?
+    }
+
+    private static func observe(_ live: LiveActivity?, now: Date) -> ObservedLiveState {
+        guard let live else {
+            activityLock.lock()
+            liveStartedAt = nil
+            activityLock.unlock()
+            return ObservedLiveState(isRunning: false, failed: false, startedAt: nil)
+        }
+
+        let lastSignal = max(live.heartbeat ?? .distantPast, live.modified ?? .distantPast)
+        let fresh = now.timeIntervalSince(lastSignal) <= liveStateMaxAge
+        let state = live.state.lowercased()
+
+        if fresh, activeActivityStates.contains(state) {
+            activityLock.lock()
+            if liveStartedAt == nil {
+                liveStartedAt = min(now, live.modified ?? now)
+            }
+            let startedAt = liveStartedAt
+            activityLock.unlock()
+            return ObservedLiveState(isRunning: true, failed: false, startedAt: startedAt)
+        }
+
+        activityLock.lock()
+        let previousStart = liveStartedAt
+        liveStartedAt = nil
+        activityLock.unlock()
+
+        if fresh, failedActivityStates.contains(state) {
+            return ObservedLiveState(isRunning: false, failed: true, startedAt: previousStart)
+        }
+        // 短暂空闲 / 已完成：结束当前实时任务，回退到普通缓存里的已完成任务
+        return ObservedLiveState(isRunning: false, failed: false, startedAt: nil)
     }
 
     // MARK: - 单个对话

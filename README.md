@@ -55,7 +55,7 @@ macOS 原生小工具：**菜单栏常驻 + 一个只列 AI 的小浮窗 + 一�
 | **Claude Code**（含 VS Code 扩展 / CLI） | `~/.claude/sessions/*.json` + `~/.claude/projects/**/*.jsonl` | 运行中 / 需要操作 / 已完成 / 失败 |
 | **Codex**（Codex CLI / Codex Desktop） | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` | 运行中 / 需要操作 / 已完成 / 失败 |
 | **DeepSeek Harness**（dsh） | `~/.dsh/storages/session_projcache/sessions/session-*.json` | 运行中 / 需要操作 / 已完成 / 失败 |
-| **Muse**（Meta 的个人 AI） | `~/Library/Caches/ConversationCache/hatch-*.json` | 运行中 / 已完成（长时间无进展显示需关注） |
+| **Muse**（Meta 的个人 AI） | `~/Library/Caches/ConversationCache/hatch-*.json` + `~/Library/Preferences/com.meta.endo.plist` | 运行中 / 需要操作 / 已完成 / 失败 |
 | **其他 AI CLI** | 进程列表（`gemini`、`aider`、`ollama run`、`cursor-agent`、`opencode`、`qwen`、`goose`、`crush`、`amp`、`llm`、`sgpt`） | 运行中（进程级） |
 | **桌面应用**（ChatGPT / Claude / Cursor / Windsurf / Ollama） | `/Applications` 安装检测 | 仅提示已安装，不支持任务级状态 |
 
@@ -91,12 +91,17 @@ DeepSeek Harness（dsh）：
 
 Muse：
 
-- 读取 `~/Library/Caches/ConversationCache/hatch-*.json` 本地对话缓存
+- 读取 `~/Library/Caches/ConversationCache/hatch-*.json` 本地对话缓存，并用 `isStreaming` / `activeToolCalls` 判断状态
+- **实时执行状态**来自 Muse 自己的偏好数据 `~/Library/Preferences/com.meta.endo.plist`：
+  `endo_previous_run_context.agent_activity` 为 `working` / `making_something` / `waiting_for_subagents` 等，并且 `endo_previous_run_main_alive_at` 心跳仍然新鲜 → **运行中**
+- 新对话内容不一定马上写入 `hatch-main.json` 缓存，所以执行中会用“Muse 正在执行任务”补一条实时任务，而不是继续显示上一段已完成对话
+- 实时状态心跳超过 2.5 分钟没更新时视为失效，回退到对话缓存判断
 - 最新消息仍在流式输出（`isStreaming`）或存在 `activeToolCalls` → **运行中**
 - 你刚发出消息、assistant 还没开始回复的短暂窗口 → **运行中**
 - 超过 3 分钟没有新进展 → **需要操作**（长时间无响应）
 - 最新一轮回复已结束 → **已完成**
 - 一轮对话的开始时间取 `rootMessageExecutionId` 分组后最早的提问时间；执行时间 = 本轮结束时间 − 开始时间
+- 实时任务的执行时间从首次检测到 Muse 活跃开始计算
 - Muse 的本地缓存不包含 Token 用量，所以 Muse 任务 Token 显示 `—`，也不计入历史 Token 总量
 
 > 「需要操作」是基于会话写入间隔的推断。Claude Code 目前没有把权限弹窗写成独立事件，所以无法做到 100% 精确；这也是多数本地监控工具的通用做法。
@@ -310,7 +315,7 @@ docs/                         界面预览图
 
 - 只监控**会话记录落盘**的 AI。纯网页版 / 没有本地记录的工具无法读取任务状态。
 - DeepSeek Harness 读的是投影缓存；如果 dsh 刚启动还没写缓存，最多滞后一两秒。
-- Muse 读取的是 Muse 自己写的本地缓存，刷新节奏受 Muse 写入影响；其缓存没有 Token 数据，因此 Muse 不显示 Token 用量。
+- Muse 读取的是 Muse 自己写的本地缓存和实时执行状态，刷新节奏受 Muse 写入影响；新对话内容可能还没写入本地对话缓存，此时执行中的任务标题会显示为「Muse 正在执行任务」。其缓存没有 Token 数据，因此 Muse 不显示 Token 用量。
 - Codex 的 `.jsonl.zst` 历史归档不做解析，只读最近的 `.jsonl`。
 - 桌面聊天应用（ChatGPT、Claude 客户端）没有对外暴露任务接口，只能检测是否安装。
 - 状态阈值（3 分钟 / 5 分钟）是按常见使用节奏设定的，可以在适配器里调整。

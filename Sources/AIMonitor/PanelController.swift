@@ -76,7 +76,9 @@ final class PanelController {
     var isVisible: Bool { panel.isVisible }
     var frame: NSRect { panel.frame }
 
-    init(store: TaskStore, onOpenMain: @escaping (String?) -> Void) {
+    init(store: TaskStore,
+         onOpenMain: @escaping (String?) -> Void,
+         onOpenApp: @escaping (String) -> Void) {
         self.store = store
         self.actions = PanelActions()
 
@@ -111,6 +113,10 @@ final class PanelController {
         actions.openMain = { [weak self] provider in
             self?.hoverPreview.hide()
             onOpenMain(provider)
+        }
+        actions.openApp = { [weak self] provider in
+            self?.hoverPreview.hide()
+            onOpenApp(provider)
         }
         actions.hide = { [weak self] in self?.hide() }
         actions.hoverProvider = { [weak self] provider, hovering in

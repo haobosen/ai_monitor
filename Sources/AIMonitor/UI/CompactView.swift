@@ -25,7 +25,7 @@ struct CompactView: View {
                         onHoverChanged: { actions.hoverProvider(row.provider, $0) }
                     )
                     .contentShape(Rectangle())
-                    .onTapGesture { actions.openMain(row.provider) }
+                    .onTapGesture { actions.openApp(row.provider) }
                 }
             }
         }

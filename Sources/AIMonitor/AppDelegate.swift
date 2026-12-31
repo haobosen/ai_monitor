@@ -34,7 +34,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         panelController = PanelController(
             store: store,
-            onOpenMain: { [weak self] _ in self?.openMain() }
+            onOpenMain: { [weak self] _ in self?.openMain() },
+            onOpenApp: { provider in
+                AIAppLauncher.open(provider: provider)
+            }
         )
         panelController.onVisibilityChange = { [weak self] visible in
             guard let self else { return }
